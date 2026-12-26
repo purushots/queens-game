@@ -1,6 +1,6 @@
 /* Queens — campaign UI layer. State, rendering, input, persistence.
- * Puzzles come from the shared pack (js/puzzles.js, window.QUEENS_PUZZLES);
- * the engine provides the hint solver and a fallback generator. */
+ * Boards come from the weekday packs (js/weekdays.js) and the original levels
+ * (js/puzzles.js); the engine provides the hints. */
 (function () {
   'use strict';
 
@@ -8,12 +8,14 @@
     ? window.QUEENS_PUZZLES
     : null;
   const ENGINE = window.QueensEngine || null;
+  const PACK = window.QUEENS_WEEKDAYS;
 
   const STATE_KEY = 'queens.state.v1';
   const LEVEL_KEY = 'queens.level';
   const MAX_KEY = 'queens.maxLevel';
   const SOLVES_KEY = 'queens.solves';
   const SETTINGS_KEY = 'queens.settings';
+  const DAYS_KEY = 'queens.weekdays';
 
   const UNDO_LIMIT = 300;
   const WIN_DELAY_MS = 450;
@@ -73,7 +75,9 @@
 
   // ---------- State ----------
   const state = {
-    level: 1, size: 0, grid: null, solution: null,
+    day: null,       // 0..6 for a weekday board, null for the original levels
+    level: 1,        // position in that weekday, or the original level
+    size: 0, grid: null, solution: null,
     cellStates: [],  // user intent: 'empty' | 'x' (manual) | 'queen'
     queens: [],
     undo: [],
@@ -124,7 +128,7 @@
   function saveState() {
     try {
       localStorage.setItem(STATE_KEY, JSON.stringify({
-        level: state.level, cellStates: state.cellStates, elapsed: state.elapsed,
+        day: state.day, level: state.level, cellStates: state.cellStates, elapsed: state.elapsed,
       }));
     } catch (e) { /* ignore */ }
   }
@@ -163,11 +167,11 @@
   });
 
   // ---------- Puzzle lifecycle ----------
-  function puzzleForLevel(n) {
-    if (PUZZLES) return PUZZLES[(n - 1) % PUZZLES.length];
-    if (ENGINE) return ENGINE.generatePuzzle(Math.random, 8);
-    return null;
+  function puzzleFor(day, n) {
+    if (day !== null) return PACK[day][n - 1];
+    return PUZZLES ? PUZZLES[n - 1] : null;
   }
+  const boardName = () => (state.day === null ? 'Level ' + state.level : days.label(state.day, state.level - 1));
   function emptyCellStates(size) {
     const out = [];
     for (let r = 0; r < size; r++) out.push(new Array(size).fill('empty'));
@@ -181,12 +185,15 @@
     }
   }
 
-  function startLevel(level, restoreCells, restoreElapsed) {
-    const p = puzzleForLevel(level);
+  function startLevel(day, level, restoreCells, restoreElapsed) {
+    const p = puzzleFor(day, level);
     if (!p) { setMessage('Could not load puzzles.', 'error'); return; }
     stopTimer();
+    state.day = day;
     state.level = level;
-    try { localStorage.setItem(LEVEL_KEY, String(level)); } catch (e) { /* ignore */ }
+    if (day === null) {
+      try { localStorage.setItem(LEVEL_KEY, String(level)); } catch (e) { /* ignore */ }
+    }
     state.size = p.size;
     state.grid = p.grid;
     state.solution = p.solution || null;
@@ -199,7 +206,8 @@
     state.cellStates = valid ? restoreCells : emptyCellStates(p.size);
     deriveQueens();
 
-    levelName.textContent = 'Level ' + level;
+    levelName.textContent = boardName();
+    nextLevelBtn.textContent = day === null ? 'Next level' : 'Next ' + days.NAMES[day];
     winPanel.hidden = true;
     toolsEl.hidden = false;
     boardEl.classList.remove('won');
@@ -212,20 +220,18 @@
     startTimer();
   }
 
-  function newLevel() {
-    const total = PUZZLES ? PUZZLES.length : 0;
-    let no = 1;
-    try {
-      const prev = parseInt(localStorage.getItem(LEVEL_KEY) || '0', 10) || 0;
-      no = total ? (prev % total) + 1 : prev + 1;
-    } catch (e) { /* ignore */ }
-    unlockUpTo(no);
-    startLevel(no); // startLevel persists LEVEL_KEY
+  function nextBoard() {
+    if (state.day === null) goToLevel(state.level % PUZZLES.length + 1);
+    else playDay(state.day, days.next(state.day, state.level - 1));
+  }
+  function playDay(day, index) {
+    levelsOverlay.hidden = true;
+    startLevel(day, index + 1);
   }
   function goToLevel(n) {
     if (!PUZZLES || n < 1 || n > PUZZLES.length || n > getMaxLevel()) return;
     levelsOverlay.hidden = true;
-    startLevel(n); // startLevel persists LEVEL_KEY
+    startLevel(null, n); // startLevel persists LEVEL_KEY
   }
 
   function win() {
@@ -238,7 +244,9 @@
       localStorage.setItem(SOLVES_KEY, String(solves));
       localStorage.removeItem(STATE_KEY);
     } catch (e) { /* ignore */ }
-    winTitle.textContent = 'Level ' + state.level + ' solved';
+    if (state.day === null) unlockUpTo(state.level + 1);
+    else days.markSolved(state.day, state.level - 1);
+    winTitle.textContent = boardName() + ' solved';
     winSub.textContent = 'In ' + fmtTime(state.elapsed) + ', ' + (solves === 1 ? 'your first solve' : solves + ' solved so far');
     setMessage('', '');
     updateButtons();
@@ -477,11 +485,10 @@
   }
   function onHint() {
     if (state.won || !ENGINE) return;
-    const h = ENGINE.hint(state.grid, state.queens, state.solution);
+    const h = ENGINE.hint(state.grid, state.queens, state.solution, state.cellStates);
     if (!h) return;
     for (const cell of cells) cell.classList.remove('hint');
-    const [r, c] = h.cell;
-    cellAt(r, c).classList.add('hint');
+    for (const [r, c] of h.cells) cellAt(r, c).classList.add('hint');
     setMessage(h.reason, 'hint');
     Feel.play('hint');
     clearTimeout(hintTimer);
@@ -501,33 +508,11 @@
   }
   function closeSettings() { settingsOverlay.hidden = true; startTimer(); settingsBtn.focus(); }
 
-  function renderLevels() {
-    const total = PUZZLES ? PUZZLES.length : 0;
-    const max = getMaxLevel();
-    const frag = document.createDocumentFragment();
-    for (let n = 1; n <= total; n++) {
-      const locked = n > max;
-      const current = n === state.level;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'level-tile' + (locked ? ' locked' : '') + (current ? ' current' : '');
-      btn.textContent = String(n);
-      if (locked) btn.disabled = true;
-      else btn.addEventListener('click', () => goToLevel(n));
-      btn.setAttribute('aria-label', 'Level ' + n + (current ? ', current' : '') + (locked ? ', locked' : ''));
-      frag.appendChild(btn);
-    }
-    levelsGrid.innerHTML = '';
-    levelsGrid.appendChild(frag);
-  }
   function openLevels() {
-    if (!PUZZLES) return;
-    renderLevels();
     levelsOverlay.hidden = false;
+    days.show(state.day === null ? 7 : state.day);
     stopTimer();
-    const cur = levelsGrid.querySelector('.current');
-    if (cur) levelsGrid.scrollTop = cur.offsetTop - levelsGrid.offsetTop - (levelsGrid.clientHeight - cur.clientHeight) / 2;
-    levelsCloseBtn.focus();
+    levelsCloseBtn.focus({ preventScroll: true });
   }
   function closeLevels() { levelsOverlay.hidden = true; startTimer(); levelChip.focus(); }
 
@@ -557,7 +542,7 @@
   settingsBtn.addEventListener('click', openSettings);
   settingsCloseBtn.addEventListener('click', closeSettings);
   settingsOverlay.addEventListener('click', (e) => { if (e.target === settingsOverlay) closeSettings(); });
-  nextLevelBtn.addEventListener('click', newLevel);
+  nextLevelBtn.addEventListener('click', nextBoard);
 
   setAutoX.addEventListener('change', () => { settings.autoX = setAutoX.checked; saveSettings(); renderAll(); });
   setAutoCheck.addEventListener('change', () => { settings.autoCheck = setAutoCheck.checked; saveSettings(); runValidation(); });
@@ -570,15 +555,43 @@
   });
 
   // ---------- Init ----------
+  const days = window.Days({
+    pack: PACK,
+    key: DAYS_KEY,
+    current: () => ({ day: state.day, index: state.level - 1 }),
+    play: playDay,
+    original: PUZZLES && {
+      total: PUZZLES.length,
+      max: getMaxLevel,
+      current: () => (state.day === null ? state.level : 0),
+      play: goToLevel,
+    },
+  });
+
+  // Pick up a board that's under way; otherwise open today's weekday.
   function init() {
     loadSettings();
     const saved = loadState();
-    if (saved && saved.level >= 1 && (!PUZZLES || saved.level <= PUZZLES.length)) {
-      unlockUpTo(saved.level);
-      startLevel(saved.level, saved.cellStates, saved.elapsed);
+    let firstVisit = false;
+    try {
+      // First run with weekdays. A finished level used to unlock the next one only
+      // when that was opened, so do it here for anyone who stopped after a win.
+      if (localStorage.getItem(DAYS_KEY) === null) {
+        const last = parseInt(localStorage.getItem(LEVEL_KEY) || '0', 10) || 0;
+        firstVisit = !last;
+        if (last && !saved) unlockUpTo(last + 1);
+        localStorage.setItem(DAYS_KEY, '{}');
+      }
+    } catch (e) { /* ignore */ }
+    const day = saved && Number.isInteger(saved.day) ? saved.day : null;
+    const list = day === null ? PUZZLES : PACK[day];
+    const started = saved && saved.cellStates.some((row) => Array.isArray(row) && row.some((s) => s !== 'empty'));
+    if (started && saved.level >= 1 && (!list || saved.level <= list.length)) {
+      if (day === null) unlockUpTo(saved.level);
+      startLevel(day, saved.level, saved.cellStates, saved.elapsed);
     } else {
-      newLevel();
-      if (state.level === 1) openRules();
+      playDay(days.today(), days.next(days.today(), -1));
+      if (firstVisit) openRules();
     }
   }
   init();
@@ -588,6 +601,7 @@
     getState: () => state,
     getSettings: () => settings,
     getLevel: () => state.level,
+    playDay,
     tap: (r, c) => tapCycle(r, c),
     paintX: (r, c, mode) => { paintMode = mode || 'add'; paintX(r, c); deriveQueens(); renderAll(); runValidation(); },
     hint: onHint,
@@ -603,7 +617,7 @@
       runValidation();
       return true;
     },
-    newLevel,
+    nextBoard,
     goToLevel,
   };
 })();

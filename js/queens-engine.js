@@ -210,6 +210,159 @@
     return { solved: placed === N, sol };
   }
 
+  // --- Graded solver ----------------------------------------------------------
+  // Finds the easiest deduction available, the way a person would look for it.
+  // `cand` holds the squares still open, one column bitmask per row. Tiers:
+  //   1 one square left          2 a colour fills a line (or the reverse)
+  //   3 square blocks a whole unit   4 two colours share two lines
+  //   5 three or four colours do
+  // Every past daily we checked falls to these five without trial and error.
+  const TIERS = 5;
+
+  function makeModel(grid) {
+    const N = grid.length;
+    const units = []; // { kind, index, mask: [per row] }
+    for (let g = 0; g < N; g++) units.push({ kind: 'region', index: g, mask: grid.map((row) => row.reduce((m, v, c) => (v === g ? m | (1 << c) : m), 0)) });
+    for (let i = 0; i < N; i++) units.push({ kind: 'row', index: i, mask: grid.map((_, r) => (r === i ? (1 << N) - 1 : 0)) });
+    for (let i = 0; i < N; i++) units.push({ kind: 'column', index: i, mask: grid.map(() => 1 << i) });
+    const blocks = grid.map((row, r) => row.map((g, c) => {
+      const m = units[g].mask.map((v) => v | (1 << c));
+      m[r] = (1 << N) - 1;
+      const near = ((1 << c) | (1 << (c + 1)) | (c ? 1 << (c - 1) : 0)) & ((1 << N) - 1);
+      if (r > 0) m[r - 1] |= near;
+      if (r < N - 1) m[r + 1] |= near;
+      return m;
+    }));
+    return { N, grid, units, blocks };
+  }
+
+  function place(model, st, r, c) {
+    const b = model.blocks[r][c];
+    for (let k = 0; k < model.N; k++) st.cand[k] &= ~b[k];
+    st.done[model.grid[r][c]] = st.done[model.N + r] = st.done[2 * model.N + c] = true;
+  }
+
+  function openCells(model, st, unit) {
+    const out = [];
+    for (let r = 0; r < model.N; r++) {
+      const m = st.cand[r] & unit.mask[r];
+      for (let c = 0; m >> c; c++) if ((m >> c) & 1) out.push([r, c]);
+    }
+    return out;
+  }
+
+  const UNIT_NAME = { region: 'colour', row: 'row', column: 'column' };
+
+  function combos(items, k) {
+    if (k === 0) return [[]];
+    if (items.length < k) return [];
+    const [head, ...rest] = items;
+    return combos(rest, k - 1).map((x) => [head, ...x]).concat(combos(rest, k));
+  }
+
+  function nextStep(model, st) {
+    const { N, units, blocks, grid } = model;
+    const open = units.map((u, i) => (st.done[i] ? null : openCells(model, st, u)));
+
+    for (let i = 0; i < units.length; i++) {
+      if (open[i] && open[i].length === 1) {
+        const where = units[i].kind === 'region' ? 'this colour region' : 'this ' + units[i].kind;
+        return { tier: 1, kind: 'place', cells: open[i], reason: 'Only one square is left in ' + where + ', so its crown goes here.' };
+      }
+    }
+
+    // Squares in `from` lines that aren't in the `keep` set.
+    const outside = (test) => {
+      const out = [];
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if ((st.cand[r] >> c) & 1 && test(r, c)) out.push([r, c]);
+      return out;
+    };
+    const regions = [];
+    for (let g = 0; g < N; g++) if (open[g]) regions.push(g);
+
+    // k colours confined to k lines, or k lines confined to k colours.
+    const confined = (k) => {
+      for (const axis of [0, 1]) {
+        const word = axis === 0 ? 'row' : 'column';
+        const lines = [];
+        for (let i = 0; i < N; i++) if (open[N * (axis + 1) + i]) lines.push(i);
+        const linesOf = {}, colorsOf = {};
+        for (const g of regions) linesOf[g] = open[g].reduce((m, x) => m | (1 << x[axis]), 0);
+        for (const i of lines) colorsOf[i] = open[N * (axis + 1) + i].reduce((m, x) => m | (1 << grid[x[0]][x[1]]), 0);
+        const small = (o) => (i) => bits(o[i]) <= k;
+        for (const set of combos(regions.filter(small(linesOf)), k)) {
+          const m = set.reduce((a, g) => a | linesOf[g], 0);
+          if (bits(m) !== k) continue;
+          const cells = outside((r, c) => (m >> (axis ? c : r)) & 1 && !set.includes(grid[r][c]));
+          if (cells.length) {
+            return { tier: k === 1 ? 2 : k === 2 ? 4 : 5, kind: 'cross', cells, reason: k === 1
+              ? 'One colour has all its squares in this ' + word + ', so no other colour can use the ' + word + '.'
+              : k + ' colours only have squares in the same ' + k + ' ' + word + 's, so no other colour can use those ' + word + 's.' };
+          }
+        }
+        for (const set of combos(lines.filter(small(colorsOf)), k)) {
+          const m = set.reduce((a, i) => a | colorsOf[i], 0);
+          if (bits(m) !== k) continue;
+          const cells = outside((r, c) => (m >> grid[r][c]) & 1 && !set.includes(axis ? c : r));
+          if (cells.length) {
+            return { tier: k === 1 ? 2 : k === 2 ? 4 : 5, kind: 'cross', cells, reason: k === 1
+              ? 'This colour is the only one left in one ' + word + ', so its crown must be in that ' + word + '.'
+              : k + ' ' + word + 's only have squares in the same ' + k + ' colours, so those colours can\'t be used anywhere else.' };
+          }
+        }
+      }
+      return null;
+    };
+
+    let step = confined(1);
+    if (step) return step;
+
+    for (let i = 0; i < units.length; i++) {
+      if (!open[i] || open[i].length > 8) continue;
+      const cells = outside((r, c) => open[i].every(([a, b]) => (blocks[r][c][a] >> b) & 1));
+      const hits = cells.filter(([r, c]) => !((units[i].mask[r] >> c) & 1));
+      if (hits.length) {
+        return { tier: 3, kind: 'cross', cells: hits, reason: 'A crown here would block every square left in one ' + UNIT_NAME[units[i].kind] + ', so rule it out.' };
+      }
+    }
+
+    for (let k = 2; k <= 4; k++) {
+      step = confined(k);
+      if (step) return step;
+    }
+
+    return null;
+  }
+
+  function bits(m) { let n = 0; while (m) { m &= m - 1; n++; } return n; }
+
+  function startState(N) {
+    return { cand: new Array(N).fill((1 << N) - 1), done: new Array(3 * N).fill(false) };
+  }
+
+  function applyStep(model, st, step) {
+    if (step.kind === 'place') place(model, st, step.cells[0][0], step.cells[0][1]);
+    else for (const [r, c] of step.cells) st.cand[r] &= ~(1 << c);
+  }
+
+  // Solve and grade. counts[t] = deductions needed at tier t; first = how many
+  // come before the first crown.
+  function analyze(grid) {
+    const model = makeModel(grid);
+    const st = startState(model.N);
+    const counts = new Array(TIERS + 1).fill(0);
+    let placed = 0, first = 0;
+    while (placed < model.N) {
+      const step = nextStep(model, st);
+      if (!step) return { solved: false, counts, first };
+      counts[step.tier]++;
+      if (step.kind === 'place') placed++;
+      else if (!placed) first++;
+      applyStep(model, st, step);
+    }
+    return { solved: true, counts, first };
+  }
+
   // --- Uniqueness repair ------------------------------------------------------
   // Random region fills are almost never unique, so we drive toward uniqueness:
   // find a second solution, then move one of its distinguishing cells into a
@@ -312,12 +465,14 @@
   }
 
   // --- Hint -------------------------------------------------------------------
-  // Given the current crowns, returns the next help:
-  //   { kind:'wrong', cell:[r,c], reason } — a placed crown that can't stay,
-  //   { kind:'place', cell:[r,c], reason } — the next logically-forced crown,
-  //   null — already solved.
-  // Manual X marks are ignored (they're the player's notes, not facts).
-  function hint(grid, queens, solution) {
+  // Given the current crowns, returns the next help, with the squares it's about:
+  //   { kind:'wrong', cells, reason }: a placed crown that can't stay,
+  //   { kind:'cross', cells, reason }: squares that can be ruled out,
+  //   { kind:'place', cells, reason }: the next logically-forced crown,
+  //   null: already solved.
+  // `marks` is the player's board ('x' = ruled out). Correct ✕s count as known,
+  // so hints move on once they're drawn; wrong ones are ignored.
+  function hint(grid, queens, solution, marks) {
     const N = grid.length;
     const q = queens || [];
 
@@ -328,90 +483,28 @@
         if (a.row === b.row || a.col === b.col ||
             grid[a.row][a.col] === grid[b.row][b.col] ||
             (Math.abs(a.row - b.row) <= 1 && Math.abs(a.col - b.col) <= 1)) {
-          let bad = a;
-          if (solution) bad = (solution[a.row] !== a.col) ? a : (solution[b.row] !== b.col ? b : a);
-          return { kind: 'wrong', cell: [bad.row, bad.col], reason: 'This crown clashes with another, so remove it.' };
+          const bad = solution[a.row] !== a.col ? a : b;
+          return { kind: 'wrong', cells: [[bad.row, bad.col]], reason: 'This crown clashes with another, so remove it.' };
         }
       }
     }
-    if (solution) {
-      for (const Q of q) {
-        if (solution[Q.row] !== Q.col) {
-          return { kind: 'wrong', cell: [Q.row, Q.col], reason: "This crown can't be part of the solution, so remove it." };
-        }
+    for (const Q of q) {
+      if (solution[Q.row] !== Q.col) {
+        return { kind: 'wrong', cells: [[Q.row, Q.col]], reason: "This crown can't be part of the solution, so remove it." };
       }
     }
+    if (q.length === N) return null;
 
-    // 2. Next forced crown, deduced from the current crowns.
-    const cand = Array.from({ length: N }, () => new Array(N).fill(true));
-    const rowDone = new Array(N).fill(false);
-    const colDone = new Array(N).fill(false);
-    const regDone = new Array(N).fill(false);
-    const regionCells = Array.from({ length: N }, () => []);
-    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) regionCells[grid[r][c]].push([r, c]);
-
-    function elim(r, c) {
-      for (let k = 0; k < N; k++) { cand[r][k] = false; cand[k][c] = false; }
-      for (const [rr, cc] of regionCells[grid[r][c]]) cand[rr][cc] = false;
-      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-        const nr = r + dr, nc = c + dc;
-        if (nr >= 0 && nr < N && nc >= 0 && nc < N) cand[nr][nc] = false;
+    // 2. The easiest deduction from what's on the board.
+    const model = makeModel(grid);
+    const st = startState(N);
+    for (const Q of q) place(model, st, Q.row, Q.col);
+    if (marks) {
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        if (marks[r][c] === 'x' && solution[r] !== c) st.cand[r] &= ~(1 << c);
       }
     }
-    for (const Q of q) { rowDone[Q.row] = colDone[Q.col] = regDone[grid[Q.row][Q.col]] = true; elim(Q.row, Q.col); }
-
-    const rowCands = (r) => { const o = []; for (let c = 0; c < N; c++) if (cand[r][c]) o.push(c); return o; };
-    const colCands = (c) => { const o = []; for (let r = 0; r < N; r++) if (cand[r][c]) o.push(r); return o; };
-    const regCands = (g) => regionCells[g].filter(([r, c]) => cand[r][c]);
-
-    for (let guard = 0; guard < N * N; guard++) {
-      for (let g = 0; g < N; g++) {
-        if (regDone[g]) continue;
-        const cs = regCands(g);
-        if (cs.length === 1) return { kind: 'place', cell: cs[0], reason: 'Only one square is left in this colour region, so its crown goes here.' };
-      }
-      for (let r = 0; r < N; r++) {
-        if (rowDone[r]) continue;
-        const cs = rowCands(r);
-        if (cs.length === 1) return { kind: 'place', cell: [r, cs[0]], reason: 'Only one square is left in this row, so a crown goes here.' };
-      }
-      for (let c = 0; c < N; c++) {
-        if (colDone[c]) continue;
-        const rs = colCands(c);
-        if (rs.length === 1) return { kind: 'place', cell: [rs[0], c], reason: 'Only one square is left in this column, so a crown goes here.' };
-      }
-      let progress = false;
-      for (let g = 0; g < N; g++) {
-        if (regDone[g]) continue;
-        const cells = regCands(g);
-        const rows = new Set(cells.map((x) => x[0]));
-        const cols = new Set(cells.map((x) => x[1]));
-        if (rows.size === 1) { const r = cells[0][0]; for (let c = 0; c < N; c++) if (cand[r][c] && grid[r][c] !== g) { cand[r][c] = false; progress = true; } }
-        if (cols.size === 1) { const c = cells[0][1]; for (let r = 0; r < N; r++) if (cand[r][c] && grid[r][c] !== g) { cand[r][c] = false; progress = true; } }
-      }
-      for (let r = 0; r < N; r++) {
-        if (rowDone[r]) continue;
-        const cs = rowCands(r);
-        if (new Set(cs.map((c) => grid[r][c])).size === 1 && cs.length) {
-          const g = grid[r][cs[0]];
-          for (const [rr, cc] of regionCells[g]) if (cand[rr][cc] && rr !== r) { cand[rr][cc] = false; progress = true; }
-        }
-      }
-      for (let c = 0; c < N; c++) {
-        if (colDone[c]) continue;
-        const rs = colCands(c);
-        if (new Set(rs.map((r) => grid[r][c])).size === 1 && rs.length) {
-          const g = grid[rs[0]][c];
-          for (const [rr, cc] of regionCells[g]) if (cand[rr][cc] && cc !== c) { cand[rr][cc] = false; progress = true; }
-        }
-      }
-      if (!progress) break;
-    }
-
-    if (solution) {
-      for (let r = 0; r < N; r++) if (!rowDone[r]) return { kind: 'place', cell: [r, solution[r]], reason: 'Try this region next.' };
-    }
-    return null;
+    return nextStep(model, st);
   }
 
   const QueensEngine = {
@@ -420,6 +513,8 @@
     generatePuzzle,
     countSolutions,
     logicSolve,
+    makeUnique,
+    analyze,
     hint,
   };
 

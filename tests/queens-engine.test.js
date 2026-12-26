@@ -127,23 +127,30 @@ test('hint: points to a forced crown, flags wrong crowns, null when solved', () 
   const sol = p.solution;
   const queensFrom = (rows) => rows.map((r) => ({ row: r, col: sol[r] }));
 
-  // Empty board: hint points to a 'place' cell that matches the solution.
-  const h0 = engine.hint(p.grid, [], sol);
-  assert.equal(h0.kind, 'place', 'empty board → place hint');
-  assert.equal(sol[h0.cell[0]], h0.cell[1], 'hint cell is the solution crown for its row');
-  assert.ok(typeof h0.reason === 'string' && h0.reason.length > 0, 'hint has a reason');
+  // Following hints from an empty board reaches the solution, and never rules
+  // out a crown's square.
+  const marks = Array.from({ length: N }, () => new Array(N).fill('empty'));
+  const placed = [];
+  for (let h; (h = engine.hint(p.grid, placed, sol, marks));) {
+    assert.ok(typeof h.reason === 'string' && h.reason.length > 0, 'hint has a reason');
+    for (const [r, c] of h.cells) {
+      assert.equal(sol[r] === c, h.kind === 'place', 'hint agrees with the solution');
+      if (h.kind === 'place') placed.push({ row: r, col: c }); else marks[r][c] = 'x';
+    }
+  }
+  assert.equal(placed.length, N, 'hints solve the board');
 
   // All-but-one correct: hint points at the missing one.
   const allButLast = queensFrom([...Array(N - 1).keys()]); // rows 0..N-2
   const h1 = engine.hint(p.grid, allButLast, sol);
   assert.equal(h1.kind, 'place', 'near-complete → place');
-  assert.deepEqual(h1.cell, [N - 1, sol[N - 1]], 'points at the last crown');
+  assert.deepEqual(h1.cells, [[N - 1, sol[N - 1]]], 'points at the last crown');
 
   // A wrong crown is flagged.
   const wrongCol = (sol[0] + 2) % N;
   const h2 = engine.hint(p.grid, [{ row: 0, col: wrongCol }], sol);
   assert.equal(h2.kind, 'wrong', 'wrong crown flagged');
-  assert.deepEqual(h2.cell, [0, wrongCol], 'flags the wrong cell');
+  assert.deepEqual(h2.cells, [[0, wrongCol]], 'flags the wrong cell');
 
   // Fully solved: null.
   const full = queensFrom([...Array(N).keys()]);
