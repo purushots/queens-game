@@ -4,13 +4,18 @@
  * offline. */
 'use strict';
 
-const CACHE = 'queens-v3';
+const CACHE = 'queens-v4';
 const ASSETS = [
   './',
   './index.html',
-  './css/styles.css',
+  './css/shell.css',
+  './css/game.css',
+  './fonts/figtree.woff2',
   './js/queens-engine.js',
   './js/puzzles.js',
+  './js/vendor/zzfx.js',
+  './js/vendor/confetti.js',
+  './js/feel.js',
   './js/app.js',
   './manifest.json',
   './icons/icon-192.png',

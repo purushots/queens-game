@@ -18,13 +18,16 @@
   const UNDO_LIMIT = 300;
   const WIN_DELAY_MS = 450;
   const HINT_LINGER_MS = 4000;
-  const WIN_LINES = ['Solved!', 'Crowned!', 'Royal work!', 'Long may you reign!'];
 
+  // One colour per region; boards have up to 11.
   const COLORS = [
-    '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8',
-    '#F7DC6F', '#BB8FCE', '#85C1E9', '#82E0AA', '#F0B27A',
-    '#D2B4DE', '#AED6F1', '#A3E4D7', '#FAD7A0', '#F5B7B1'
+    '#ff7a59', '#f7bd3b', '#57b87b', '#5e9df0', '#b083e3', '#f59ac6',
+    '#3fc4c4', '#c3d64a', '#c08a62', '#a3adbd', '#f0e2a0',
   ];
+
+  const CROWN_SVG = '<svg class="crown" aria-hidden="true"><use href="#crown"/></svg>';
+  const markSvg = (auto) => '<svg class="mark' + (auto ? ' auto' : '') +
+    '" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>';
 
   // ---------- DOM ----------
   const $ = (id) => document.getElementById(id);
@@ -32,6 +35,9 @@
   const messageEl = $('message');
   const timerEl = $('timer');
   const levelChip = $('levelChip');
+  const levelName = $('levelName');
+  const progressEl = $('progress');
+  const toolsEl = $('tools');
   const undoBtn = $('undoBtn');
   const hintBtn = $('hintBtn');
   const clearBtn = $('clearBtn');
@@ -46,9 +52,8 @@
   const levelsOverlay = $('levelsOverlay');
   const levelsGrid = $('levelsGrid');
   const levelsCloseBtn = $('levelsCloseBtn');
-  const winOverlay = $('winOverlay');
+  const winPanel = $('winPanel');
   const winTitle = $('winTitle');
-  const winTime = $('winTime');
   const winSub = $('winSub');
   const nextLevelBtn = $('nextLevelBtn');
 
@@ -194,8 +199,10 @@
     state.cellStates = valid ? restoreCells : emptyCellStates(p.size);
     deriveQueens();
 
-    levelChip.textContent = '#' + level;
-    winOverlay.hidden = true;
+    levelName.textContent = 'Level ' + level;
+    winPanel.hidden = true;
+    toolsEl.hidden = false;
+    boardEl.classList.remove('won');
     clearHint();
     buildBoard();
     updateButtons();
@@ -231,12 +238,17 @@
       localStorage.setItem(SOLVES_KEY, String(solves));
       localStorage.removeItem(STATE_KEY);
     } catch (e) { /* ignore */ }
-    winTitle.textContent = WIN_LINES[Math.floor(Math.random() * WIN_LINES.length)];
-    winTime.textContent = 'Solved in ' + fmtTime(state.elapsed);
-    winSub.textContent = solves === 1 ? 'Your first solve — long live the queen.' : solves + ' puzzles solved';
+    winTitle.textContent = 'Level ' + state.level + ' solved';
+    winSub.textContent = 'In ' + fmtTime(state.elapsed) + ', ' + (solves === 1 ? 'your first solve' : solves + ' solved so far');
     setMessage('', '');
     updateButtons();
-    setTimeout(() => { winOverlay.hidden = false; nextLevelBtn.focus(); }, WIN_DELAY_MS);
+    setTimeout(() => {
+      boardEl.classList.add('won');
+      Feel.celebrate(boardEl, COLORS.slice(0, state.size));
+      toolsEl.hidden = true;
+      winPanel.hidden = false;
+      nextLevelBtn.focus();
+    }, WIN_DELAY_MS);
   }
 
   // ---------- Rendering ----------
@@ -244,9 +256,8 @@
     messageEl.textContent = text || '';
     messageEl.className = 'message' + (kind && text ? ' ' + kind : '');
   }
-  function idleMessage() {
-    if (state.won || messageEl.classList.contains('hint')) return;
-    setMessage(state.queens.length + ' / ' + state.size, '');
+  function renderProgress() {
+    progressEl.textContent = state.queens.length + ' of ' + state.size + ' crowns';
   }
 
   // Visible state of a cell = user intent plus the auto-✕ overlay.
@@ -260,65 +271,80 @@
 
   function buildBoard() {
     const n = state.size;
-    boardEl.style.gridTemplateColumns = 'repeat(' + n + ', 1fr)';
-    boardEl.style.gridTemplateRows = 'repeat(' + n + ', 1fr)';
+    boardEl.style.gridTemplateColumns = 'repeat(' + n + ', minmax(0, 1fr))';
+    boardEl.style.gridTemplateRows = 'repeat(' + n + ', minmax(0, 1fr))';
     boardEl.innerHTML = '';
     cells = [];
     for (let r = 0; r < n; r++) {
       for (let c = 0; c < n; c++) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'cell';
+        btn.className = 'cell' + cornerClass(r, c, n);
         btn.dataset.row = r;
         btn.dataset.col = c;
-        btn.style.backgroundColor = COLORS[state.grid[r][c] % COLORS.length];
+        btn.style.setProperty('--c', COLORS[state.grid[r][c] % COLORS.length]);
+        btn.style.setProperty('--i', r);
         boardEl.appendChild(btn);
         cells.push(btn);
       }
     }
-    updateBorders();
+    boardEl.insertAdjacentHTML('beforeend', linesSvg());
     renderAll();
+  }
+  function cornerClass(r, c, n) {
+    const v = r === 0 ? 't' : r === n - 1 ? 'b' : '';
+    const h = c === 0 ? 'l' : c === n - 1 ? 'r' : '';
+    return v && h ? ' ' + v + h : '';
   }
   function cellAt(r, c) { return cells[r * state.size + c]; }
 
   function renderAll() {
     state._elim = settings.autoX ? eliminatedSet() : null;
-    for (let r = 0; r < state.size; r++) for (let c = 0; c < state.size; c++) renderCell(r, c);
+    const claimed = new Set(state.queens.map((q) => state.grid[q.row][q.col]));
+    for (let r = 0; r < state.size; r++) for (let c = 0; c < state.size; c++) {
+      renderCell(r, c);
+      cellAt(r, c).classList.toggle('claimed', claimed.has(state.grid[r][c]));
+    }
   }
   function renderCell(r, c) {
     const cell = cellAt(r, c);
     const d = displayState(r, c);
-    cell.classList.toggle('cell-x', d === 'x' || d === 'autox');
-    cell.classList.toggle('cell-autox', d === 'autox');
-    cell.classList.toggle('cell-queen', d === 'queen');
-    cell.textContent = d === 'queen' ? '♛' : (d === 'x' || d === 'autox') ? '✕' : '';
+    if (cell.dataset.shown === d) return; // redrawing would replay the animation
+    cell.dataset.shown = d;
+    cell.innerHTML = d === 'queen' ? CROWN_SVG : d === 'empty' ? '' : markSvg(d === 'autox');
     cell.setAttribute('aria-label', 'Row ' + (r + 1) + ', column ' + (c + 1) + ': ' +
-      (d === 'queen' ? 'crown' : d === 'empty' ? 'empty' : 'marked'));
+      (d === 'queen' ? 'crown' : d === 'empty' ? 'empty' : 'ruled out'));
   }
-  function updateBorders() {
+
+  // Grid lines, with heavy ones between regions, as one drawing over the cells.
+  function linesSvg() {
     const n = state.size;
-    const thin = '1px solid rgba(0,0,0,0.12)';
-    const thick = '2.5px solid #1a1a2e';
+    let thin = '', thick = '';
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-      const cell = cellAt(r, c);
-      const col = state.grid[r][c];
-      cell.style.borderTop = (r === 0 || state.grid[r - 1][c] !== col) ? thick : thin;
-      cell.style.borderBottom = (r === n - 1 || state.grid[r + 1][c] !== col) ? thick : thin;
-      cell.style.borderLeft = (c === 0 || state.grid[r][c - 1] !== col) ? thick : thin;
-      cell.style.borderRight = (c === n - 1 || state.grid[r][c + 1] !== col) ? thick : thin;
+      if (c < n - 1) {
+        const d = 'M' + (c + 1) + ' ' + r + 'v1';
+        if (state.grid[r][c] === state.grid[r][c + 1]) thin += d; else thick += d;
+      }
+      if (r < n - 1) {
+        const d = 'M' + c + ' ' + (r + 1) + 'h1';
+        if (state.grid[r][c] === state.grid[r + 1][c]) thin += d; else thick += d;
+      }
     }
+    return '<svg class="lines" viewBox="0 0 ' + n + ' ' + n + '" aria-hidden="true">' +
+      '<path class="thin" d="' + thin + '"/><path class="thick" d="' + thick + '"/>' +
+      '<rect class="thick" width="' + n + '" height="' + n + '" rx="0.18"/></svg>';
   }
 
   function runValidation() {
-    for (const cell of cells) cell.classList.remove('cell-conflict');
+    for (const cell of cells) cell.classList.remove('clash');
     if (settings.autoCheck) {
       for (const key of conflictsOf(state.queens)) {
         const [r, c] = key.split(',').map(Number);
-        cellAt(r, c).classList.add('cell-conflict');
+        cellAt(r, c).classList.add('clash');
       }
     }
+    renderProgress();
     if (!state.won && isWin()) { win(); return; }
-    idleMessage();
     saveState();
   }
 
@@ -355,12 +381,19 @@
     renderAll();
     updateButtons();
     runValidation();
+    if (state.won) return;
+    const now = state.cellStates[r][c];
+    const clash = now === 'queen' && settings.autoCheck && conflictsOf(state.queens).has(r + ',' + c);
+    Feel.play(clash ? 'error' : now === 'queen' ? 'place' : now === 'x' ? 'mark' : 'erase');
   }
 
   // During a drag: paint ✕ (or erase if the drag began on a ✕). Never touch crowns.
   function paintX(r, c) {
     if (state.cellStates[r][c] === 'queen') return;
-    state.cellStates[r][c] = (paintMode === 'erase') ? 'empty' : 'x';
+    const next = (paintMode === 'erase') ? 'empty' : 'x';
+    if (state.cellStates[r][c] === next) return;
+    state.cellStates[r][c] = next;
+    Feel.play(next === 'x' ? 'mark' : 'erase');
     renderCell(r, c);
   }
 
@@ -416,6 +449,7 @@
   function onUndo() {
     if (state.won || state.undo.length === 0) return;
     clearHint();
+    Feel.play('erase');
     state.cellStates = state.undo.pop();
     deriveQueens();
     renderAll();
@@ -425,7 +459,6 @@
 
   function onClear() {
     if (state.won) return;
-    if (!window.confirm('Clear the board and start this level over?')) return;
     clearHint();
     pushUndo();
     state.cellStates = emptyCellStates(state.size);
@@ -439,24 +472,24 @@
   function clearHint() {
     clearTimeout(hintTimer);
     hintTimer = null;
-    for (const cell of cells) cell.classList.remove('hint-target');
+    for (const cell of cells) cell.classList.remove('hint');
     if (messageEl.classList.contains('hint')) setMessage('', '');
-    idleMessage();
   }
   function onHint() {
     if (state.won || !ENGINE) return;
     const h = ENGINE.hint(state.grid, state.queens, state.solution);
     if (!h) return;
-    for (const cell of cells) cell.classList.remove('hint-target');
+    for (const cell of cells) cell.classList.remove('hint');
     const [r, c] = h.cell;
-    cellAt(r, c).classList.add('hint-target');
+    cellAt(r, c).classList.add('hint');
     setMessage(h.reason, 'hint');
+    Feel.play('hint');
     clearTimeout(hintTimer);
     hintTimer = setTimeout(clearHint, HINT_LINGER_MS);
   }
 
   // ---------- Overlays ----------
-  function openRules() { rulesOverlay.hidden = false; stopTimer(); rulesCloseBtn.focus(); }
+  function openRules() { rulesOverlay.hidden = false; stopTimer(); rulesOverlay.firstElementChild.focus(); }
   function closeRules() { rulesOverlay.hidden = true; startTimer(); howBtn.focus(); }
 
   function openSettings() {
@@ -478,8 +511,9 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'level-tile' + (locked ? ' locked' : '') + (current ? ' current' : '');
-      if (locked) { btn.disabled = true; btn.innerHTML = LOCK_SVG; }
-      else { btn.textContent = String(n); btn.addEventListener('click', () => goToLevel(n)); }
+      btn.textContent = String(n);
+      if (locked) btn.disabled = true;
+      else btn.addEventListener('click', () => goToLevel(n));
       btn.setAttribute('aria-label', 'Level ' + n + (current ? ', current' : '') + (locked ? ', locked' : ''));
       frag.appendChild(btn);
     }
@@ -497,17 +531,19 @@
   }
   function closeLevels() { levelsOverlay.hidden = true; startTimer(); levelChip.focus(); }
 
-  const LOCK_SVG =
-    '<svg class="lock" viewBox="0 0 16 16" aria-hidden="true" fill="none" ' +
-    'stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">' +
-    '<rect x="3.5" y="7" width="9" height="6.3" rx="1.3"/>' +
-    '<path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></svg>';
-
   // ---------- Wiring ----------
   boardEl.addEventListener('pointerdown', onPointerDown);
   boardEl.addEventListener('pointermove', onPointerMove);
   document.addEventListener('pointerup', endPointer);
   document.addEventListener('pointercancel', endPointer);
+  // Taps arrive as pointer events, so Enter and Space need their own handler.
+  boardEl.addEventListener('keydown', (e) => {
+    const cell = e.target.closest('.cell');
+    if (!cell || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    tapCycle(+cell.dataset.row, +cell.dataset.col);
+  });
+  Feel.arrowKeys(boardEl, () => cells, () => state.size);
   boardEl.addEventListener('contextmenu', (e) => e.preventDefault());
   undoBtn.addEventListener('click', onUndo);
   hintBtn.addEventListener('click', onHint);
@@ -542,6 +578,7 @@
       startLevel(saved.level, saved.cellStates, saved.elapsed);
     } else {
       newLevel();
+      if (state.level === 1) openRules();
     }
   }
   init();

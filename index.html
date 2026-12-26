@@ -4,8 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Queens</title>
-  <meta name="description" content="Queens — a LinkedIn-style logic puzzle. 500 shared levels, fully offline.">
-  <meta name="theme-color" content="#4361EE">
+  <meta name="description" content="Queens, a crown-placing logic puzzle. 500 shared levels, playable offline.">
+  <meta name="theme-color" content="#f4f0f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1f1828" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,104 +14,87 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./css/styles.css">
+  <link rel="preload" href="./fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./css/shell.css">
+  <link rel="stylesheet" href="./css/game.css">
 </head>
 <body>
-  <header class="header">
-    <div class="header-inner">
-      <div class="brand">
-        <span class="wordmark">Queens</span>
-        <button type="button" class="level-chip" id="levelChip" aria-haspopup="dialog" aria-label="Choose level">#1</button>
-      </div>
-      <div class="header-right">
-        <div class="timer" aria-label="Elapsed time">
-          <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true">
-            <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/>
-            <path d="M8 4.8V8l2.3 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <span id="timer">0:00</span>
-        </div>
-        <button type="button" class="icon-btn" id="settingsBtn" aria-haspopup="dialog" aria-label="Settings">
-          <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-          </svg>
-        </button>
-      </div>
-    </div>
-  </header>
+  <!-- Icons from Lucide (ISC), see THIRD-PARTY-LICENSES.txt -->
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-hint" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></symbol>
+    <symbol id="i-clear" viewBox="0 0 24 24"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z"/><path d="m16.5 14.5 5-5"/><path d="m16.5 9.5 5 5"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="crown" viewBox="0 0 24 24"><path d="M2.6 7.2 7.4 11 12 3.8l4.6 7.2 4.8-3.8-1.9 10.3h-15z"/><rect x="4.5" y="18.8" width="15" height="2.4" rx="1"/></symbol>
+  </svg>
 
   <main class="app">
-    <div class="board-wrap">
-      <div class="board" id="board" aria-label="Queens board"></div>
+    <header class="bar">
+      <h1>Queens</h1>
+      <div class="bar-actions">
+        <button type="button" class="icon-btn" id="howBtn" aria-haspopup="dialog" aria-label="How to play"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg></button>
+        <button type="button" class="icon-btn" id="soundBtn" aria-label="Sound"><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg></button>
+        <button type="button" class="icon-btn" id="settingsBtn" aria-haspopup="dialog" aria-label="Settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></button>
+      </div>
+    </header>
 
-      <!-- Win overlay -->
-      <div class="win-overlay" id="winOverlay" hidden>
-        <div class="win-content">
-          <h2 id="winTitle">Solved!</h2>
-          <p class="win-time" id="winTime"></p>
-          <p class="win-sub" id="winSub"></p>
-          <button type="button" class="primary" id="nextLevelBtn">Next level</button>
+    <div class="play">
+      <div class="status">
+        <button type="button" class="level-btn" id="levelChip" aria-haspopup="dialog" aria-label="Choose level"><span id="levelName">Level 1</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+        <span class="quiet" id="progress"></span>
+        <span class="timer" id="timer" aria-label="Elapsed time">0:00</span>
+      </div>
+      <div class="board" id="board" aria-label="Queens board"></div>
+      <p class="message" id="message" aria-live="polite"></p>
+    </div>
+
+    <div class="foot">
+      <div class="tools" id="tools">
+        <button type="button" class="tool" id="undoBtn" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg>Undo</button>
+        <button type="button" class="tool" id="hintBtn"><svg class="icon" aria-hidden="true"><use href="#i-hint"/></svg>Hint</button>
+        <button type="button" class="tool" id="clearBtn"><svg class="icon" aria-hidden="true"><use href="#i-clear"/></svg>Clear</button>
+      </div>
+      <div class="win" id="winPanel" hidden>
+        <div class="win-text">
+          <h2 id="winTitle"></h2>
+          <p class="quiet" id="winSub"></p>
         </div>
+        <button type="button" class="primary" id="nextLevelBtn">Next level</button>
       </div>
     </div>
-
-    <p class="message" id="message" aria-live="polite"></p>
-
-    <div class="actions">
-      <button type="button" class="pill" id="undoBtn" disabled>
-        <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M5.6 2.6 2.8 5.4l2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M2.8 5.4h6.4a4 4 0 0 1 0 8H6.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        Undo
-      </button>
-      <button type="button" class="pill" id="hintBtn">
-        <svg class="glyph" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M8 1.6a4.6 4.6 0 0 0-2.6 8.4c.5.4.8.9.9 1.5h3.4c.1-.6.4-1.1.9-1.5A4.6 4.6 0 0 0 8 1.6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-          <path d="M6.5 13.6h3M7 15.2h2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-        </svg>
-        Hint
-      </button>
-      <button type="button" class="pill" id="clearBtn">Clear</button>
-    </div>
-
-    <button type="button" class="how-link" id="howBtn">How to play</button>
   </main>
 
-  <!-- How to play -->
   <div class="overlay" id="rulesOverlay" hidden>
-    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rulesTitle" tabindex="-1">
       <h2 id="rulesTitle">How to play</h2>
-      <p class="rules-goal">Place one crown in every row, column, and colour region.</p>
-      <ul class="rules-list">
-        <li>Exactly one <strong>&#9819;</strong> per row, per column, and per colour region.</li>
-        <li>Crowns may never touch — not even diagonally.</li>
-        <li>Tap a cell to cycle: <strong>&#10005;</strong> (note: no crown here) → <strong>&#9819;</strong> (crown) → empty.</li>
-        <li>Use <strong>Hint</strong> if you're stuck, <strong>Undo</strong> to step back.</li>
+      <ul class="rules">
+        <li><svg viewBox="0 0 96 96" aria-hidden="true"><rect x="0" y="0" width="24" height="24" class="c1"/><rect x="24" y="0" width="24" height="24" class="c1"/><rect x="48" y="0" width="24" height="24" class="c1"/><rect x="72" y="0" width="24" height="24" class="c2"/><rect x="0" y="24" width="24" height="24" class="c1"/><rect x="24" y="24" width="24" height="24" class="c3"/><rect x="48" y="24" width="24" height="24" class="c2"/><rect x="72" y="24" width="24" height="24" class="c2"/><rect x="0" y="48" width="24" height="24" class="c3"/><rect x="24" y="48" width="24" height="24" class="c3"/><rect x="48" y="48" width="24" height="24" class="c4"/><rect x="72" y="48" width="24" height="24" class="c2"/><rect x="0" y="72" width="24" height="24" class="c3"/><rect x="24" y="72" width="24" height="24" class="c4"/><rect x="48" y="72" width="24" height="24" class="c4"/><rect x="72" y="72" width="24" height="24" class="c4"/><path class="g-line" d="M0 0v96M24 0v96M48 0v96M72 0v96M96 0v96M0 0h96M0 24h96M0 48h96M0 72h96M0 96h96"/><use href="#crown" x="27" y="3" width="18" height="18" class="ink"/><use href="#crown" x="75" y="27" width="18" height="18" class="ink"/><use href="#crown" x="3" y="51" width="18" height="18" class="ink"/><use href="#crown" x="51" y="75" width="18" height="18" class="ink"/></svg><span>Place one crown in every row, every column and every colour.</span></li>
+        <li><svg viewBox="0 0 96 64" aria-hidden="true"><rect x="0" y="0" width="96" height="64" class="c0"/><path class="g-line" d="M0 0v64M32 0v64M64 0v64M96 0v64M0 0h96M0 32h96M0 64h96"/><use href="#crown" x="4" y="4" width="24" height="24" class="ink"/><use href="#crown" x="36" y="36" width="24" height="24" class="ink"/><path class="bad" d="M2 2h28v28H2zM34 34h28v28H34z"/></svg><span>Crowns can’t touch, even at the corners.</span></li>
+        <li><svg viewBox="0 0 96 32" aria-hidden="true"><rect x="0" y="0" width="96" height="32" class="c0"/><path class="g-line" d="M0 0v32M32 0v32M64 0v32M96 0v32M0 0h96M0 32h96"/><path class="cross" d="m42 10 12 12m0-12L42 22"/><use href="#crown" x="68" y="4" width="24" height="24" class="ink"/></svg><span>Tap once to rule a square out, twice for a crown. Drag to rule out several.</span></li>
       </ul>
-      <p class="rules-tip">Every level has one solution you can reach with logic alone — no guessing.</p>
-      <button type="button" class="primary" id="rulesCloseBtn">Got it</button>
+      <button type="button" class="primary" id="rulesCloseBtn">Play</button>
     </div>
   </div>
 
-  <!-- Settings -->
   <div class="overlay" id="settingsOverlay" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle">Settings</h2>
-      <label class="setting-row">
-        <span class="setting-label">Auto-place ✕<small>Mark ruled-out cells when you place a crown</small></span>
+      <label class="setting">
+        <span>Rule out squares for me<small>Marks every square a new crown blocks</small></span>
         <input type="checkbox" id="setAutoX">
       </label>
-      <label class="setting-row">
-        <span class="setting-label">Auto-check<small>Highlight crowns that break a rule</small></span>
+      <label class="setting">
+        <span>Show clashes<small>Outlines crowns that break a rule</small></span>
         <input type="checkbox" id="setAutoCheck">
       </label>
       <button type="button" class="primary" id="settingsCloseBtn">Done</button>
     </div>
   </div>
 
-  <!-- Level selector -->
   <div class="overlay" id="levelsOverlay" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="levelsTitle">
       <h2 id="levelsTitle">Levels</h2>
@@ -121,6 +105,9 @@
 
   <script src="./js/queens-engine.js"></script>
   <script src="./js/puzzles.js"></script>
+  <script src="./js/vendor/zzfx.js"></script>
+  <script src="./js/vendor/confetti.js"></script>
+  <script src="./js/feel.js"></script>
   <script src="./js/app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {

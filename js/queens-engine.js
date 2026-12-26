@@ -330,14 +330,14 @@
             (Math.abs(a.row - b.row) <= 1 && Math.abs(a.col - b.col) <= 1)) {
           let bad = a;
           if (solution) bad = (solution[a.row] !== a.col) ? a : (solution[b.row] !== b.col ? b : a);
-          return { kind: 'wrong', cell: [bad.row, bad.col], reason: 'This crown clashes with another — remove it.' };
+          return { kind: 'wrong', cell: [bad.row, bad.col], reason: 'This crown clashes with another, so remove it.' };
         }
       }
     }
     if (solution) {
       for (const Q of q) {
         if (solution[Q.row] !== Q.col) {
-          return { kind: 'wrong', cell: [Q.row, Q.col], reason: "This crown can't be part of the solution — remove it." };
+          return { kind: 'wrong', cell: [Q.row, Q.col], reason: "This crown can't be part of the solution, so remove it." };
         }
       }
     }
@@ -368,17 +368,17 @@
       for (let g = 0; g < N; g++) {
         if (regDone[g]) continue;
         const cs = regCands(g);
-        if (cs.length === 1) return { kind: 'place', cell: cs[0], reason: 'Only one square is left in this colour region — its crown goes here.' };
+        if (cs.length === 1) return { kind: 'place', cell: cs[0], reason: 'Only one square is left in this colour region, so its crown goes here.' };
       }
       for (let r = 0; r < N; r++) {
         if (rowDone[r]) continue;
         const cs = rowCands(r);
-        if (cs.length === 1) return { kind: 'place', cell: [r, cs[0]], reason: 'Only one square is left in this row — a crown goes here.' };
+        if (cs.length === 1) return { kind: 'place', cell: [r, cs[0]], reason: 'Only one square is left in this row, so a crown goes here.' };
       }
       for (let c = 0; c < N; c++) {
         if (colDone[c]) continue;
         const rs = colCands(c);
-        if (rs.length === 1) return { kind: 'place', cell: [rs[0], c], reason: 'Only one square is left in this column — a crown goes here.' };
+        if (rs.length === 1) return { kind: 'place', cell: [rs[0], c], reason: 'Only one square is left in this column, so a crown goes here.' };
       }
       let progress = false;
       for (let g = 0; g < N; g++) {

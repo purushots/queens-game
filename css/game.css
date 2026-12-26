@@ -1,0 +1,84 @@
+/* Queens: regions start pale and fill with colour once they hold a crown. */
+
+:root {
+  --page: #f4f0f7;
+  --board: #ffffff;
+  --ink: #241933;
+  --soft: #685c78;
+  --accent: #5b2a86;
+  --on-accent: #ffffff;
+  --edge: #241933;
+  --tint: 42%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #1f1828;
+    --board: #1f1828;
+    --ink: #f1ebf7;
+    --soft: #b3a6c4;
+    --accent: #c9a2ee;
+    --on-accent: #241933;
+    --edge: #0d0912;
+    --tint: 46%;
+    --error: #ff8080;
+  }
+}
+
+.board { touch-action: none; }
+
+.cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: color-mix(in srgb, var(--c) var(--tint), var(--board));
+  transition: background-color 260ms ease;
+}
+
+.cell.claimed { background: var(--c); }
+
+/* The board clips its corners through the corner cells so focus rings stay visible. */
+.cell.tl { border-top-left-radius: var(--radius); }
+.cell.tr { border-top-right-radius: var(--radius); }
+.cell.bl { border-bottom-left-radius: var(--radius); }
+.cell.br { border-bottom-right-radius: var(--radius); }
+
+.cell:focus-visible { outline: 3px solid var(--ink); outline-offset: -5px; z-index: 1; }
+
+.cell svg { position: absolute; inset: 16%; width: 68%; height: 68%; pointer-events: none; }
+.crown { fill: #241933; animation: pop 220ms ease-out; }
+.mark { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; opacity: 0.75; }
+.claimed .mark { stroke: #241933; }
+.mark.auto { opacity: 0.4; }
+
+.lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.lines path, .lines rect { fill: none; stroke: var(--edge); vector-effect: non-scaling-stroke; }
+.lines .thin { stroke-width: 1; opacity: 0.22; }
+.lines .thick { stroke-width: 2.5; stroke-linecap: round; }
+
+.cell.clash { box-shadow: inset 0 0 0 4px #d3222a, inset 0 0 0 6px #ffffff; }
+.cell.clash .crown { animation: pop 220ms ease-out, shake 160ms 200ms 2; }
+
+.cell.hint { box-shadow: inset 0 0 0 4px var(--ink); animation: blink 900ms ease-in-out infinite; }
+@keyframes blink { 50% { box-shadow: inset 0 0 0 2px var(--ink); } }
+
+.board.won .crown { animation: hop 460ms ease-in-out calc(var(--i) * 70ms); }
+
+/* Rules pictures */
+.c0 { fill: var(--board); }
+.c1 { fill: #ff7a59; }
+.c2 { fill: #f7bd3b; }
+.c3 { fill: #5e9df0; }
+.c4 { fill: #57b87b; }
+.ink { fill: #241933; }
+.g-line { fill: none; stroke: var(--edge); stroke-opacity: 0.4; }
+.bad { fill: none; stroke: #d3222a; stroke-width: 3; }
+.cross { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
+@media (prefers-color-scheme: dark) {
+  .c0 { fill: #b9a9cc; }
+  .cross { stroke: #241933; }
+}
+
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; font-weight: 600; cursor: pointer; }
+.setting small { display: block; font-size: 14px; font-weight: 400; color: var(--soft); }
+.setting input { flex: none; width: 24px; height: 24px; accent-color: var(--accent); }
